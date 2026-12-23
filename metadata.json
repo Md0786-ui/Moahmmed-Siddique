@@ -1,0 +1,6 @@
+{
+  "name": "Tabani Digital Stock",
+  "description": "Official business stock ledger and inventory register with bag-and-loose weight tracking (katta + kg), batch pouch deductions, 2025-2036 cloud backup, search ledger, passcode lock, and bank-statement style PDF export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStockItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.nameLower is string && data.nameLower.size() >= 1 && data.nameLower.size() <= 80 &&
+             data.bagWeightKg is number && data.bagWeightKg > 0 && data.bagWeightKg <= 10000 &&
+             data.totalKg is number && data.totalKg >= -10000000 && data.totalKg <= 10000000 &&
+             (!('pudaCount' in data) || (data.pudaCount is int && data.pudaCount >= -1000000 && data.pudaCount <= 1000000)) &&
+             (!('pudaWeightKg' in data) || (data.pudaWeightKg is number && data.pudaWeightKg >= 0 && data.pudaWeightKg <= 10000)) &&
+             data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 20 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTxType(txType) {
+      return txType in ['OPENING', 'ADD', 'MINUS', 'PUDA_ADD', 'PUDA_OUT', 'ADJUST'];
+    }
+
+    function isValidStockTransaction(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.itemId) &&
+             data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 80 &&
+             data.itemNameLower is string && data.itemNameLower.size() >= 1 && data.itemNameLower.size() <= 80 &&
+             data.txType is string && isValidTxType(data.txType) &&
+             data.bagWeightKg is number && data.bagWeightKg > 0 && data.bagWeightKg <= 10000 &&
+             data.deltaKg is number && data.deltaKg >= -10000000 && data.deltaKg <= 10000000 &&
+             data.inputNotation is string && data.inputNotation.size() >= 1 && data.inputNotation.size() <= 40 &&
+             data.pudaCount is int && data.pudaCount >= 0 && data.pudaCount <= 1000000 &&
+             data.pudaWeightKg is number && data.pudaWeightKg >= 0 && data.pudaWeightKg <= 10000 &&
+             data.balanceAfterKg is number && data.balanceAfterKg >= -10000000 && data.balanceAfterKg <= 10000000 &&
+             data.balanceAfterNotation is string && data.balanceAfterNotation.size() >= 1 && data.balanceAfterNotation.size() <= 40 &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 200)) &&
+             data.entryYear is int && data.entryYear >= 2025 && data.entryYear <= 2036 &&
+             data.entryEpochMs is int && data.entryEpochMs > 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/stock_items/{itemId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(itemId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(itemId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'nameLower', 'bagWeightKg',
+                         'totalKg', 'unitLabel', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'nameLower', 'bagWeightKg',
+                         'totalKg', 'pudaCount', 'pudaWeightKg',
+                         'unitLabel', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStockItem(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidStockItem(incoming()) &&
+                       request.auth.uid == userId &&
+                       isValidId(itemId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'nameLower', 'bagWeightKg', 'totalKg',
+                         'pudaCount', 'pudaWeightKg',
+                         'unitLabel', 'notes', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(itemId);
+    }
+
+    match /users/{userId}/stock_transactions/{txId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(txId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(txId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'itemId', 'itemName', 'itemNameLower',
+                         'txType', 'bagWeightKg', 'deltaKg', 'inputNotation',
+                         'pudaCount', 'pudaWeightKg', 'balanceAfterKg',
+                         'balanceAfterNotation', 'entryYear', 'entryEpochMs',
+                         'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'itemId', 'itemName', 'itemNameLower',
+                         'txType', 'bagWeightKg', 'deltaKg', 'inputNotation',
+                         'pudaCount', 'pudaWeightKg', 'balanceAfterKg',
+                         'balanceAfterNotation', 'remarks', 'entryYear',
+                         'entryEpochMs', 'createdAt'
+                       ]) &&
+                       isValidStockTransaction(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(txId);
+    }
+  }
+}

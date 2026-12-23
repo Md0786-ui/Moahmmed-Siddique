@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "StockItem": {
+      "title": "StockItem",
+      "description": "A wholesale stock commodity tracked with separate Katta (bag+loose) stock and Puda (packet) stock.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the commodity (e.g., Chana Dal, Badam)."
+        },
+        "nameLower": {
+          "type": "string",
+          "description": "Lowercase commodity name for search indexing."
+        },
+        "bagWeightKg": {
+          "type": "number",
+          "description": "Standard weight of one full katta/bag in kilograms."
+        },
+        "totalKg": {
+          "type": "number",
+          "description": "Current net Katta stock balance in kilograms (bags + loose); may be negative."
+        },
+        "pudaCount": {
+          "type": "integer",
+          "description": "Current separate Puda (packet) count; may be negative."
+        },
+        "pudaWeightKg": {
+          "type": "number",
+          "description": "Weight of each Puda in kilograms."
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Bag unit label (default: Katta)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes or storage location."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "nameLower",
+        "bagWeightKg",
+        "totalKg",
+        "unitLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockTransaction": {
+      "title": "StockTransaction",
+      "description": "Immutable stock ledger movement entry supporting katta.loose notation, separate puda additions/deductions, and 2025-2036 audit history.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Document ID of the associated StockItem."
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Denormalized commodity display name."
+        },
+        "itemNameLower": {
+          "type": "string",
+          "description": "Lowercase commodity name for ledger search."
+        },
+        "txType": {
+          "type": "string",
+          "enum": ["OPENING", "ADD", "MINUS", "PUDA_ADD", "PUDA_OUT", "ADJUST"],
+          "description": "Type of stock ledger movement."
+        },
+        "bagWeightKg": {
+          "type": "number",
+          "description": "Bag weight in kg at the time of transaction."
+        },
+        "deltaKg": {
+          "type": "number",
+          "description": "Signed kilogram change (+ for inward, - for outward)."
+        },
+        "inputNotation": {
+          "type": "string",
+          "description": "Human-readable katta.loose or puda notation (e.g., 5.15, 0.5, 3 Pude x 5 kg)."
+        },
+        "pudaCount": {
+          "type": "integer",
+          "description": "Number of pudas/packets added or deducted (0 if katta-only)."
+        },
+        "pudaWeightKg": {
+          "type": "number",
+          "description": "Weight of each puda in kg (0 if katta-only)."
+        },
+        "balanceAfterKg": {
+          "type": "number",
+          "description": "Closing combined stock balance in kg immediately after this entry."
+        },
+        "balanceAfterNotation": {
+          "type": "string",
+          "description": "Closing balance notation (Katta.Kg and/or Puda count)."
+        },
+        "remarks": {
+          "type": "string",
+          "description": "Optional narration or party/bill remarks."
+        },
+        "entryYear": {
+          "type": "integer",
+          "description": "Ledger year between 2025 and 2036 for annual archive & backup."
+        },
+        "entryEpochMs": {
+          "type": "integer",
+          "description": "Exact entry date and time in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "itemId",
+        "itemName",
+        "itemNameLower",
+        "txType",
+        "bagWeightKg",
+        "deltaKg",
+        "inputNotation",
+        "pudaCount",
+        "pudaWeightKg",
+        "balanceAfterKg",
+        "balanceAfterNotation",
+        "entryYear",
+        "entryEpochMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/stock_items/{itemId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "User-scoped stock commodities inventory."
+    },
+    "/users/{userId}/stock_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/StockTransaction" },
+      "description": "User-scoped immutable stock ledger movements and 2025-2036 audit history."
+    }
+  }
+}
