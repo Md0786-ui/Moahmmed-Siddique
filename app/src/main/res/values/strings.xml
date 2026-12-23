@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">Tabani Digital Stock</string>
+    <string name="app_name">Digital Stock</string>
     <string name="app_subtitle">Official Stock &amp; Katta Ledger</string>
     <string name="pin_lock_title">Security Passcode Required</string>
-    <string name="pin_lock_subtitle">Enter 6-digit PIN to open Tabani Digital Stock</string>
+    <string name="pin_lock_subtitle">Enter 6-digit PIN to open Digital Stock</string>
     <string name="pin_error_wrong">Incorrect passcode. Please try again.</string>
     <string name="auth_title">Cloud Ledger Sync</string>
     <string name="auth_subtitle">Sign in with Google to secure your 2025–2036 stock records and automatic cloud backup.</string>

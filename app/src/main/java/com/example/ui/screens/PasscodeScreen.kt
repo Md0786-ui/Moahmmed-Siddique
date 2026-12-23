@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -62,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.R
+import com.example.ui.components.ShopLogoBadge
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.util.BiometricAuthHelper
 import com.example.util.BiometricAuthHelper.findFragmentActivity
@@ -73,8 +72,8 @@ import kotlin.math.roundToInt
 fun PasscodeScreen(
   expectedPin: String,
   businessName: String,
+  shopLogoUpdatedAt: Long,
   fingerprintEnabled: Boolean,
-  fingerprintOnlyMode: Boolean,
   onUnlocked: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -97,10 +96,6 @@ fun PasscodeScreen(
       biometricStatus == BiometricAvailability.AVAILABLE &&
       fragmentActivity != null
 
-  // If strict fingerprint-only mode is ON and device still has enrolled biometrics,
-  // hide the PIN pad so only the owner's fingerprint can unlock the app.
-  val strictFingerprintActive = fingerprintOnlyMode && canUseFingerprint
-
   var enteredPin by remember { mutableStateOf("") }
   var errorMessage by remember { mutableStateOf<String?>(null) }
   var biometricAutoPrompted by remember { mutableStateOf(false) }
@@ -112,10 +107,8 @@ fun PasscodeScreen(
     BiometricAuthHelper.authenticate(
       activity = activity,
       title = "Fingerprint Lock — $businessName",
-      subtitle =
-        if (strictFingerprintActive) "Sirf aapke fingerprint se khulega"
-        else "Touch fingerprint sensor to unlock",
-      negativeButtonText = if (strictFingerprintActive) "Cancel" else "Use PIN",
+      subtitle = "Touch fingerprint sensor to unlock",
+      negativeButtonText = "Use PIN",
       onSuccess = {
         errorMessage = null
         onUnlocked()
@@ -133,7 +126,7 @@ fun PasscodeScreen(
   }
 
   LaunchedEffect(enteredPin) {
-    if (!strictFingerprintActive && enteredPin.length == 6) {
+    if (enteredPin.length == 6) {
       if (enteredPin == expectedPin) {
         errorMessage = null
         onUnlocked()
@@ -170,19 +163,14 @@ fun PasscodeScreen(
           .padding(horizontal = 24.dp, vertical = 20.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        modifier = Modifier.size(84.dp),
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.ic_tabani_logo_raw),
-          contentDescription = "Tabani Digital Stock emblem",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
-      }
+      ShopLogoBadge(
+        logoUpdatedAt = shopLogoUpdatedAt,
+        size = 84.dp,
+        cornerRadius = 20.dp,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+        contentDescription = "$businessName logo",
+      )
 
       Spacer(modifier = Modifier.height(16.dp))
 
@@ -223,77 +211,6 @@ fun PasscodeScreen(
           modifier = Modifier.padding(20.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          if (strictFingerprintActive) {
-            Surface(
-              shape = CircleShape,
-              color = MaterialTheme.colorScheme.primaryContainer,
-              border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-              modifier =
-                Modifier.size(92.dp)
-                  .clip(CircleShape)
-                  .clickable { triggerFingerprintScan() }
-                  .testTag("fingerprint_strict_scan_circle"),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(
-                  imageVector = Icons.Filled.Fingerprint,
-                  contentDescription = "Scan fingerprint",
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(52.dp),
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-              text = "Fingerprint Lock Active",
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = "Sirf aapke device fingerprint se hi yeh app khulega. Koi aur PIN se bhi open nahi kar sakta.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-            )
-
-            AnimatedVisibility(visible = errorMessage != null) {
-              Text(
-                text = errorMessage.orEmpty(),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp).testTag("pin_error_text"),
-              )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Button(
-              onClick = { triggerFingerprintScan() },
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = MaterialTheme.colorScheme.primary,
-                  contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-              shape = RoundedCornerShape(14.dp),
-              modifier =
-                Modifier.fillMaxWidth()
-                  .height(52.dp)
-                  .testTag("fingerprint_unlock_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Fingerprint,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text("Scan Fingerprint to Unlock", fontWeight = FontWeight.Bold)
-            }
-          } else {
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -402,7 +319,6 @@ fun PasscodeScreen(
                 Text("Scan Fingerprint", fontWeight = FontWeight.SemiBold)
               }
             }
-          }
         }
       }
     }

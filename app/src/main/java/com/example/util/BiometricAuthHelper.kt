@@ -40,7 +40,7 @@ object BiometricAuthHelper {
   fun authenticate(
     activity: FragmentActivity,
     title: String = "Fingerprint Verification",
-    subtitle: String = "Scan your fingerprint to unlock Tabani Digital Stock",
+    subtitle: String = "Scan your fingerprint to unlock Digital Stock",
     negativeButtonText: String = "Cancel",
     onSuccess: () -> Unit,
     onError: (String) -> Unit,

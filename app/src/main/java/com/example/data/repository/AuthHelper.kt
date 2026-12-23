@@ -31,39 +31,39 @@ import kotlinx.coroutines.withContext
 
 private val Context.passcodeDataStore by preferencesDataStore(name = "tabani_security_prefs")
 
+data class SecuritySettings(
+  val activePin: String = PasscodeStore.DEFAULT_PIN,
+  val businessName: String = "Digital Stock",
+  val appLockEnabled: Boolean = false,
+  val fingerprintEnabled: Boolean = true,
+  val activeEntryDateMs: Long? = null,
+  val shopLogoUpdatedAt: Long = 0L,
+)
+
 class PasscodeStore(private val context: Context) {
   companion object {
     const val DEFAULT_PIN = "001984"
     private val KEY_PIN = stringPreferencesKey("app_passcode")
     private val KEY_BUSINESS_NAME = stringPreferencesKey("business_header_name")
+    private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
     private val KEY_FINGERPRINT_ENABLED = booleanPreferencesKey("fingerprint_lock_enabled")
-    private val KEY_FINGERPRINT_ONLY = booleanPreferencesKey("fingerprint_only_strict")
     private val KEY_ACTIVE_ENTRY_DATE_MS = longPreferencesKey("active_entry_date_ms")
+    private val KEY_SHOP_LOGO_UPDATED_AT = longPreferencesKey("shop_logo_updated_at")
   }
 
-  val activePinFlow: Flow<String> =
+  val securitySettingsFlow: Flow<SecuritySettings> =
     context.passcodeDataStore.data.map { prefs ->
-      prefs[KEY_PIN]?.takeIf { it.length == 6 } ?: DEFAULT_PIN
-    }
-
-  val businessNameFlow: Flow<String> =
-    context.passcodeDataStore.data.map { prefs ->
-      prefs[KEY_BUSINESS_NAME]?.takeIf { it.isNotBlank() } ?: "Tabani Digital Stock"
-    }
-
-  val fingerprintEnabledFlow: Flow<Boolean> =
-    context.passcodeDataStore.data.map { prefs ->
-      prefs[KEY_FINGERPRINT_ENABLED] ?: true
-    }
-
-  val fingerprintOnlyModeFlow: Flow<Boolean> =
-    context.passcodeDataStore.data.map { prefs ->
-      prefs[KEY_FINGERPRINT_ONLY] ?: false
-    }
-
-  val activeEntryDateMsFlow: Flow<Long?> =
-    context.passcodeDataStore.data.map { prefs ->
-      prefs[KEY_ACTIVE_ENTRY_DATE_MS]?.takeIf { it > 0L }
+      SecuritySettings(
+        activePin = prefs[KEY_PIN]?.takeIf { it.length == 6 } ?: DEFAULT_PIN,
+        businessName =
+          prefs[KEY_BUSINESS_NAME]?.takeIf {
+            it.isNotBlank() && it != "Tabani Digital Stock" && it != "Digital Stock Aap"
+          } ?: "Digital Stock",
+        appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
+        fingerprintEnabled = prefs[KEY_FINGERPRINT_ENABLED] ?: true,
+        activeEntryDateMs = prefs[KEY_ACTIVE_ENTRY_DATE_MS]?.takeIf { it > 0L },
+        shopLogoUpdatedAt = prefs[KEY_SHOP_LOGO_UPDATED_AT] ?: 0L,
+      )
     }
 
   suspend fun updatePin(newPin: String) {
@@ -84,21 +84,15 @@ class PasscodeStore(private val context: Context) {
     }
   }
 
-  suspend fun setFingerprintEnabled(enabled: Boolean) {
+  suspend fun setAppLockEnabled(enabled: Boolean) {
     context.passcodeDataStore.edit { prefs ->
-      prefs[KEY_FINGERPRINT_ENABLED] = enabled
-      if (!enabled) {
-        prefs[KEY_FINGERPRINT_ONLY] = false
-      }
+      prefs[KEY_APP_LOCK_ENABLED] = enabled
     }
   }
 
-  suspend fun setFingerprintOnlyMode(enabled: Boolean) {
+  suspend fun setFingerprintEnabled(enabled: Boolean) {
     context.passcodeDataStore.edit { prefs ->
-      prefs[KEY_FINGERPRINT_ONLY] = enabled
-      if (enabled) {
-        prefs[KEY_FINGERPRINT_ENABLED] = true
-      }
+      prefs[KEY_FINGERPRINT_ENABLED] = enabled
     }
   }
 
@@ -109,6 +103,12 @@ class PasscodeStore(private val context: Context) {
       } else {
         prefs[KEY_ACTIVE_ENTRY_DATE_MS] = epochMs
       }
+    }
+  }
+
+  suspend fun setShopLogoUpdatedAt(timestampMs: Long) {
+    context.passcodeDataStore.edit { prefs ->
+      prefs[KEY_SHOP_LOGO_UPDATED_AT] = timestampMs.coerceAtLeast(0L)
     }
   }
 }

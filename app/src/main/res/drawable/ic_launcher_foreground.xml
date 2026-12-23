@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_tabani_logo_raw"
+        android:drawable="@drawable/digital_stock_icon_1798023999131"
         android:gravity="center" />
 </layer-list>

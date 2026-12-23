@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Tabani Digital Stock"
+rootProject.name = "Digital Stock"
 
 include(":app")

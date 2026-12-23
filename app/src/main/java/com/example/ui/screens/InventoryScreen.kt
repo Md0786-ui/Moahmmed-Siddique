@@ -873,7 +873,7 @@ private fun EmptyStockStateCard(hasSearch: Boolean, onAddNewItem: () -> Unit) {
       Text(
         text =
           if (hasSearch) "No matching commodity found"
-          else "Your Tabani Digital Stock register is empty",
+          else "Your Digital Stock register is empty",
         style = MaterialTheme.typography.titleMedium,
       )
       Text(

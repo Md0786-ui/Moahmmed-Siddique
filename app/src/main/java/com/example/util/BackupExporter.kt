@@ -17,7 +17,7 @@ object BackupExporter {
     transactions: List<StockTransaction>,
   ): String {
     val root = JSONObject()
-    root.put("app", "Tabani Digital Stock")
+    root.put("app", "Digital Stock")
     root.put("businessName", businessName)
     root.put("archiveSpan", "2025-2036")
     root.put("exportedAtEpochMs", System.currentTimeMillis())

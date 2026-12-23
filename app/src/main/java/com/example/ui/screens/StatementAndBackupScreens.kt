@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -27,17 +28,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -58,6 +65,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,10 +77,12 @@ import androidx.biometric.BiometricManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.StockItem
 import com.example.data.model.StockTransaction
 import com.example.data.model.UiState
 import com.example.domain.StockMath
+import com.example.ui.components.ShopLogoBadge
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.util.BackupExporter
 import com.example.util.BiometricAuthHelper
@@ -80,9 +90,12 @@ import com.example.util.BiometricAuthHelper.findFragmentActivity
 import com.example.util.BiometricAvailability
 import com.example.util.GeneratedPdfResult
 import com.example.util.PdfStatementGenerator
+import com.example.util.RewardedAdManager
+import com.example.util.ShopLogoStorage
 import com.example.viewmodel.StockViewModel
 import java.io.FileInputStream
 import java.util.Calendar
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -435,13 +448,16 @@ fun PdfStatementScreen(
 @Composable
 fun BackupSettingsScreen(
   businessName: String,
+  shopLogoUpdatedAt: Long,
   userEmail: String,
   itemsState: UiState<List<StockItem>>,
   transactionsState: UiState<List<StockTransaction>>,
+  appLockEnabled: Boolean,
   fingerprintEnabled: Boolean,
-  fingerprintOnlyMode: Boolean,
+  onShopLogoUpdated: (Long) -> Unit,
+  onBusinessNameChange: (String) -> Unit,
+  onAppLockEnabledChange: (Boolean) -> Unit,
   onFingerprintEnabledChange: (Boolean) -> Unit,
-  onFingerprintOnlyModeChange: (Boolean) -> Unit,
   onChangePinClick: () -> Unit,
   onLockAppNow: () -> Unit,
   onSignOutClick: () -> Unit,
@@ -450,8 +466,10 @@ fun BackupSettingsScreen(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
   val fragmentActivity = remember(context) { context.findFragmentActivity() }
+  var shopNameDraft by remember(businessName) { mutableStateOf(businessName) }
   var biometricAvailability by remember(context) {
     mutableStateOf(BiometricAuthHelper.checkAvailability(context))
   }
@@ -466,6 +484,24 @@ fun BackupSettingsScreen(
   }
   val allItems = (itemsState as? UiState.Success)?.data ?: emptyList()
   val allTx = (transactionsState as? UiState.Success)?.data ?: emptyList()
+
+  val pickLogoLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+      if (uri != null) {
+        scope.launch {
+          ShopLogoStorage.saveLogoFromUri(context, uri)
+            .onSuccess { updatedAt ->
+              onShopLogoUpdated(updatedAt)
+              onMessage("Shop logo saved! Ab app kholne par yahi logo samne aayega.")
+            }
+            .onFailure { err ->
+              onMessage("Logo upload failed: ${err.localizedMessage ?: "Invalid image"}")
+            }
+        }
+      }
+    }
 
   val exportJsonLauncher =
     rememberLauncherForActivityResult(
@@ -507,6 +543,127 @@ fun BackupSettingsScreen(
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+      item {
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                Icons.Filled.Storefront,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+              )
+              Text(
+                text = "Shop Logo & Name",
+                style = MaterialTheme.typography.titleMedium,
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              ShopLogoBadge(
+                logoUpdatedAt = shopLogoUpdatedAt,
+                size = 76.dp,
+                cornerRadius = 16.dp,
+                contentDescription = "Uploaded shop logo preview",
+              )
+              Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  text =
+                    if (shopLogoUpdatedAt > 0L)
+                      "App kholne par aur PDF header mein yahi shop logo dikhega."
+                    else "Apni shop ka logo gallery se upload karein taaki app kholne par samne aaye.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Button(
+                    onClick = {
+                      pickLogoLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                      )
+                    },
+                    modifier = Modifier.weight(1f).testTag("upload_shop_logo_button"),
+                  ) {
+                    Icon(
+                      Icons.Filled.Upload,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (shopLogoUpdatedAt > 0L) "Change" else "Upload Logo")
+                  }
+                  if (shopLogoUpdatedAt > 0L) {
+                    OutlinedButton(
+                      onClick = {
+                        scope.launch {
+                          ShopLogoStorage.deleteLogo(context)
+                          onShopLogoUpdated(0L)
+                          onMessage("Shop logo removed")
+                        }
+                      },
+                      modifier = Modifier.testTag("remove_shop_logo_button"),
+                    ) {
+                      Icon(
+                        Icons.Filled.DeleteOutline,
+                        contentDescription = "Remove logo",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            HorizontalDivider()
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              OutlinedTextField(
+                value = shopNameDraft,
+                onValueChange = { if (it.length <= 50) shopNameDraft = it },
+                label = { Text("App / Shop Name") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("shop_name_input"),
+              )
+              FilledTonalButton(
+                onClick = {
+                  val clean = shopNameDraft.trim()
+                  if (clean.isNotEmpty()) {
+                    onBusinessNameChange(clean)
+                    onMessage("Shop name updated")
+                  }
+                },
+                modifier = Modifier.testTag("save_shop_name_button"),
+              ) {
+                Text("Save")
+              }
+            }
+          }
+        }
+      }
+
       item {
         Card(
           shape = RoundedCornerShape(16.dp),
@@ -612,7 +769,7 @@ fun BackupSettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Button(
-                onClick = { exportJsonLauncher.launch("Tabani_Backup_2025_2036.json") },
+                onClick = { exportJsonLauncher.launch("Digital_Stock_Backup_2025_2036.json") },
                 modifier = Modifier.weight(1f).testTag("export_backup_button"),
               ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -654,10 +811,44 @@ fun BackupSettingsScreen(
                 modifier = Modifier.size(24.dp),
               )
               Text(
-                text = "Fingerprint & Passcode Lock",
+                text = "App Lock (Password & Fingerprint)",
                 style = MaterialTheme.typography.titleMedium,
               )
             }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                  text = "Require Lock on App Open",
+                  style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                  text =
+                    if (appLockEnabled)
+                      "ON — App kholne par PIN ya Fingerprint mangega"
+                    else "OFF — App seedha khulega (Password/Fingerprint hata diya gaya hai)",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = appLockEnabled,
+                onCheckedChange = { checked ->
+                  onAppLockEnabledChange(checked)
+                  onMessage(
+                    if (checked) "App Lock ON — agli baar PIN ya Fingerprint mangega"
+                    else "App Lock OFF — ab app bina password khulega"
+                  )
+                },
+                modifier = Modifier.testTag("switch_app_lock_enabled"),
+              )
+            }
+
+            HorizontalDivider()
 
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -673,7 +864,7 @@ fun BackupSettingsScreen(
                   text =
                     when (biometricAvailability) {
                       BiometricAvailability.AVAILABLE ->
-                        "Scan your finger to unlock Tabani Digital Stock"
+                        "Scan your finger to unlock Digital Stock"
                       BiometricAvailability.NONE_ENROLLED ->
                         "No fingerprint enrolled on this phone yet"
                       BiometricAvailability.NO_HARDWARE ->
@@ -696,54 +887,6 @@ fun BackupSettingsScreen(
                   )
                 },
                 modifier = Modifier.testTag("switch_fingerprint_unlock"),
-              )
-            }
-
-            HorizontalDivider()
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                  text = "Sirf Fingerprint Se Khule (Strict Lock)",
-                  style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                  text = "Hide PIN pad so nobody else can unlock even if they know the PIN.",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = fingerprintOnlyMode && biometricAvailability == BiometricAvailability.AVAILABLE,
-                enabled = biometricAvailability == BiometricAvailability.AVAILABLE,
-                onCheckedChange = { desired ->
-                  val activity = fragmentActivity
-                  if (activity == null) {
-                    onMessage("Fingerprint prompt unavailable")
-                    return@Switch
-                  }
-                  BiometricAuthHelper.authenticate(
-                    activity = activity,
-                    title =
-                      if (desired) "Confirm Fingerprint for Strict Lock"
-                      else "Verify Fingerprint to Disable Strict Lock",
-                    subtitle = "Scan your registered fingerprint to apply this setting",
-                    negativeButtonText = "Cancel",
-                    onSuccess = {
-                      onFingerprintOnlyModeChange(desired)
-                      onMessage(
-                        if (desired) "Strict Fingerprint Lock ON — sirf aapke fingerprint se khulega"
-                        else "PIN fallback re-enabled alongside Fingerprint"
-                      )
-                    },
-                    onError = { err -> onMessage(err) },
-                  )
-                },
-                modifier = Modifier.testTag("switch_fingerprint_only"),
               )
             }
 
@@ -803,6 +946,98 @@ fun BackupSettingsScreen(
               )
               Spacer(modifier = Modifier.width(8.dp))
               Text("Sign Out", color = MaterialTheme.colorScheme.error)
+            }
+          }
+        }
+      }
+
+      item {
+        val adState by RewardedAdManager.uiState.collectAsStateWithLifecycle()
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                Icons.Filled.PlayCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(24.dp),
+              )
+              Text(
+                text = "Rewarded Ad (Test)",
+                style = MaterialTheme.typography.titleMedium,
+              )
+            }
+            Text(
+              text =
+                when {
+                  adState.isLoading -> "Loading Google test rewarded ad..."
+                  adState.isReady ->
+                    "Test ad is ready to watch. Rewards earned this session: ${adState.rewardCount}"
+                  adState.lastError != null -> "Ad failed to load: ${adState.lastError}"
+                  else -> "Tap Reload to fetch the Google test rewarded ad."
+                },
+              style = MaterialTheme.typography.bodyMedium,
+              color =
+                if (adState.lastError != null) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Button(
+                onClick = {
+                  val activity = fragmentActivity
+                  if (activity == null) {
+                    onMessage("Unable to open ad right now.")
+                  } else {
+                    RewardedAdManager.showAd(
+                      activity = activity,
+                      onMessage = onMessage,
+                    )
+                  }
+                },
+                enabled = adState.isReady,
+                modifier = Modifier.weight(1f).testTag("watch_rewarded_ad_button"),
+              ) {
+                if (adState.isLoading) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                  )
+                } else {
+                  Icon(
+                    Icons.Filled.PlayCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (adState.isLoading) "Loading..." else "Watch Ad")
+              }
+              OutlinedButton(
+                onClick = { RewardedAdManager.loadAd(context) },
+                enabled = !adState.isLoading,
+                modifier = Modifier.testTag("reload_rewarded_ad_button"),
+              ) {
+                Icon(
+                  Icons.Filled.Refresh,
+                  contentDescription = "Reload ad",
+                  modifier = Modifier.size(18.dp),
+                )
+              }
             }
           }
         }

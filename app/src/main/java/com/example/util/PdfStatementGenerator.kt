@@ -1,9 +1,11 @@
 package com.example.util
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
@@ -50,7 +52,8 @@ object PdfStatementGenerator {
   ): GeneratedPdfResult {
     val dir = File(context.cacheDir, "statements").apply { mkdirs() }
     val timestampSlug = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-    val outFile = File(dir, "Tabani_Stock_Statement_$timestampSlug.pdf")
+    val outFile = File(dir, "Digital_Stock_Statement_$timestampSlug.pdf")
+    val shopLogoBitmap = ShopLogoStorage.loadLogoBitmap(context)
 
     val pdf = PdfDocument()
     val sortedTx = transactions.sortedBy { it.entryEpochMs }
@@ -76,6 +79,7 @@ object PdfStatementGenerator {
         totalInKg = totalInKg,
         totalOutKg = totalOutKg,
         txCount = sortedTx.size,
+        shopLogo = shopLogoBitmap,
       )
 
     y = drawTableHeader(canvas, y)
@@ -160,6 +164,7 @@ object PdfStatementGenerator {
     totalInKg: Double,
     totalOutKg: Double,
     txCount: Int,
+    shopLogo: Bitmap?,
   ): Float {
     val bgPaint = Paint().apply { color = navyColor }
     canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 84f, bgPaint)
@@ -167,13 +172,24 @@ object PdfStatementGenerator {
     val goldPaint = Paint().apply { color = goldColor }
     canvas.drawRect(0f, 84f, PAGE_WIDTH.toFloat(), 88f, goldPaint)
 
+    val textStartX =
+      if (shopLogo != null) {
+        val logoRect = RectF(MARGIN_X, 18f, MARGIN_X + 48f, 66f)
+        val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        canvas.drawRoundRect(logoRect, 8f, 8f, whitePaint)
+        canvas.drawBitmap(shopLogo, null, RectF(logoRect.left + 2f, logoRect.top + 2f, logoRect.right - 2f, logoRect.bottom - 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+        MARGIN_X + 60f
+      } else {
+        MARGIN_X
+      }
+
     val titlePaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textSize = 17f
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       }
-    canvas.drawText(businessName.uppercase(Locale.getDefault()), MARGIN_X, 34f, titlePaint)
+    canvas.drawText(businessName.uppercase(Locale.getDefault()), textStartX, 34f, titlePaint)
 
     val subPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -183,14 +199,14 @@ object PdfStatementGenerator {
       }
     canvas.drawText(
       "OFFICIAL STOCK ACCOUNT STATEMENT  •  CERTIFIED DIGITAL LEDGER",
-      MARGIN_X,
+      textStartX,
       52f,
       subPaint,
     )
 
     val generatedStr =
       "Generated: ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())}"
-    canvas.drawText(generatedStr, MARGIN_X, 68f, subPaint)
+    canvas.drawText(generatedStr, textStartX, 68f, subPaint)
 
     // Statement Metadata Box
     var y = 102f
@@ -412,7 +428,7 @@ object PdfStatementGenerator {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
       }
     canvas.drawText(
-      "Tabani Digital Stock • Computerized Stock Statement • Valid for 2025–2036 Ledger Archive",
+      "Digital Stock • Computerized Stock Statement • Valid for 2025–2036 Ledger Archive",
       MARGIN_X,
       PAGE_HEIGHT - 20f,
       footerPaint,

@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.repository.onGoogleSignInClicked
+import com.example.ui.components.ShopLogoBadge
 
 @Composable
 fun AuthScreen(
   businessName: String,
+  shopLogoUpdatedAt: Long,
   onAuthSuccess: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -85,13 +87,23 @@ fun AuthScreen(
       ) {
         Image(
           painter = painterResource(id = R.drawable.img_ledger_banner),
-          contentDescription = "Tabani Digital Stock illustration",
+          contentDescription = "Digital Stock illustration",
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize(),
         )
       }
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(16.dp))
+
+      if (shopLogoUpdatedAt > 0L) {
+        ShopLogoBadge(
+          logoUpdatedAt = shopLogoUpdatedAt,
+          size = 76.dp,
+          cornerRadius = 18.dp,
+          contentDescription = "$businessName logo",
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+      }
 
       Text(
         text = businessName,

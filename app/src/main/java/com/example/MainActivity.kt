@@ -5,28 +5,33 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -39,7 +44,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -55,14 +59,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -72,9 +75,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.model.StockItem
 import com.example.data.repository.PasscodeStore
+import com.example.data.repository.SecuritySettings
 import com.example.data.repository.StockRepository
 import com.example.data.repository.attemptAutoSignIn
 import com.example.data.repository.signOut
+import com.example.ui.components.ShopLogoBadge
 import com.example.ui.dialogs.AddStockItemDialog
 import com.example.ui.dialogs.ChangePinDialog
 import com.example.ui.dialogs.EditItemDialog
@@ -87,12 +92,14 @@ import com.example.ui.screens.LedgerAuditScreen
 import com.example.ui.screens.PasscodeScreen
 import com.example.ui.screens.PdfStatementScreen
 import com.example.ui.theme.MyApplicationTheme
+import com.example.util.RewardedAdManager
 import com.example.viewmodel.StockViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Calendar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class AppTab(
@@ -103,35 +110,51 @@ private enum class AppTab(
   STOCK("Stock", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
   LEDGER("Ledger", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
   STATEMENT("Statement", Icons.Filled.PictureAsPdf, Icons.Outlined.PictureAsPdf),
-  BACKUP("Backup", Icons.Filled.CloudDone, Icons.Outlined.CloudDone),
+  BACKUP("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
 class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    RewardedAdManager.initialize(applicationContext)
     enableEdgeToEdge()
     setContent {
       MyApplicationTheme {
-        TabaniRootContent()
+        DigitalStockRootContent()
       }
     }
   }
 }
 
 @Composable
-private fun TabaniRootContent() {
+private fun DigitalStockRootContent() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val passcodeStore = remember { PasscodeStore(context.applicationContext) }
-  val activePin by passcodeStore.activePinFlow.collectAsStateWithLifecycle(initialValue = PasscodeStore.DEFAULT_PIN)
-  val businessName by passcodeStore.businessNameFlow.collectAsStateWithLifecycle(initialValue = stringResource(R.string.app_name))
-  val fingerprintEnabled by passcodeStore.fingerprintEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
-  val fingerprintOnlyMode by passcodeStore.fingerprintOnlyModeFlow.collectAsStateWithLifecycle(initialValue = false)
-  val activeEntryDateMs by passcodeStore.activeEntryDateMsFlow.collectAsStateWithLifecycle(initialValue = null)
+  val settingsState by passcodeStore.securitySettingsFlow.collectAsStateWithLifecycle(initialValue = null)
 
-  var isUnlocked by rememberSaveable { mutableStateOf(false) }
+  var lockResolved by rememberSaveable { mutableStateOf(false) }
+  var isUnlocked by rememberSaveable { mutableStateOf(true) }
+  var launchSplashDone by rememberSaveable { mutableStateOf(false) }
   var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
   val credentialManager = remember { CredentialManager.create(context) }
+
+  val settings = settingsState
+  LaunchedEffect(settings != null) {
+    if (settings != null && !lockResolved) {
+      isUnlocked = !settings.appLockEnabled
+      lockResolved = true
+    }
+  }
+
+  LaunchedEffect(settings != null) {
+    if (settings != null && !launchSplashDone) {
+      if (settings.shopLogoUpdatedAt > 0L) {
+        delay(1400L)
+      }
+      launchSplashDone = true
+    }
+  }
 
   DisposableEffect(Unit) {
     val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
@@ -149,38 +172,116 @@ private fun TabaniRootContent() {
     )
   }
 
-  if (!isUnlocked) {
-    PasscodeScreen(
-      expectedPin = activePin,
-      businessName = businessName,
-      fingerprintEnabled = fingerprintEnabled,
-      fingerprintOnlyMode = fingerprintOnlyMode,
-      onUnlocked = { isUnlocked = true },
+  if (settings == null || !lockResolved) {
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .background(MaterialTheme.colorScheme.primary)
     )
-  } else {
-    val user = currentUser
-    if (user == null) {
-      AuthScreen(
-        businessName = businessName,
-        onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+    return
+  }
+
+  val showSplash = !launchSplashDone && settings.shopLogoUpdatedAt > 0L
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    if (!isUnlocked) {
+      PasscodeScreen(
+        expectedPin = settings.activePin,
+        businessName = settings.businessName,
+        shopLogoUpdatedAt = settings.shopLogoUpdatedAt,
+        fingerprintEnabled = settings.fingerprintEnabled,
+        onUnlocked = { isUnlocked = true },
       )
     } else {
-      val uid = user.uid
-      key(uid) {
-        AuthenticatedLedgerScaffold(
-          currentUserId = uid,
-          userEmail = user.email.orEmpty(),
-          businessName = businessName,
-          passcodeStore = passcodeStore,
-          fingerprintEnabled = fingerprintEnabled,
-          fingerprintOnlyMode = fingerprintOnlyMode,
-          activeEntryDateMs = activeEntryDateMs,
-          onLockApp = { isUnlocked = false },
-          onSignOut = {
-            signOut(credentialManager = credentialManager, scope = scope)
-          },
+      val user = currentUser
+      if (user == null) {
+        AuthScreen(
+          businessName = settings.businessName,
+          shopLogoUpdatedAt = settings.shopLogoUpdatedAt,
+          onAuthSuccess = { currentUser = Firebase.auth.currentUser },
         )
+      } else {
+        val uid = user.uid
+        key(uid) {
+          AuthenticatedLedgerScaffold(
+            currentUserId = uid,
+            userEmail = user.email.orEmpty(),
+            settings = settings,
+            passcodeStore = passcodeStore,
+            onLockApp = { isUnlocked = false },
+            onSignOut = {
+              signOut(credentialManager = credentialManager, scope = scope)
+            },
+          )
+        }
       }
+    }
+
+    AnimatedVisibility(
+      visible = showSplash,
+      enter = fadeIn(),
+      exit = fadeOut(),
+    ) {
+      ShopLogoLaunchSplash(
+        businessName = settings.businessName,
+        shopLogoUpdatedAt = settings.shopLogoUpdatedAt,
+        onDismiss = { launchSplashDone = true },
+      )
+    }
+  }
+}
+
+@Composable
+private fun ShopLogoLaunchSplash(
+  businessName: String,
+  shopLogoUpdatedAt: Long,
+  onDismiss: () -> Unit,
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .background(
+          Brush.verticalGradient(
+            listOf(
+              MaterialTheme.colorScheme.primary,
+              MaterialTheme.colorScheme.primaryContainer,
+            )
+          )
+        )
+        .clickable(
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = onDismiss,
+        )
+        .testTag("shop_logo_launch_splash"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.padding(32.dp),
+    ) {
+      ShopLogoBadge(
+        logoUpdatedAt = shopLogoUpdatedAt,
+        size = 148.dp,
+        cornerRadius = 28.dp,
+        contentDescription = "$businessName logo",
+      )
+      Spacer(modifier = Modifier.height(22.dp))
+      Text(
+        text = businessName,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onPrimary,
+        textAlign = TextAlign.Center,
+      )
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = "Digital Stock & Ledger",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }
@@ -190,14 +291,16 @@ private fun TabaniRootContent() {
 private fun AuthenticatedLedgerScaffold(
   currentUserId: String,
   userEmail: String,
-  businessName: String,
+  settings: SecuritySettings,
   passcodeStore: PasscodeStore,
-  fingerprintEnabled: Boolean,
-  fingerprintOnlyMode: Boolean,
-  activeEntryDateMs: Long?,
   onLockApp: () -> Unit,
   onSignOut: () -> Unit,
 ) {
+  val businessName = settings.businessName
+  val appLockEnabled = settings.appLockEnabled
+  val fingerprintEnabled = settings.fingerprintEnabled
+  val activeEntryDateMs = settings.activeEntryDateMs
+  val shopLogoUpdatedAt = settings.shopLogoUpdatedAt
   val viewModel: StockViewModel =
     viewModel(
       key = currentUserId,
@@ -255,17 +358,14 @@ private fun AuthenticatedLedgerScaffold(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
-            ) {
-              Image(
-                painter = painterResource(id = R.drawable.ic_tabani_logo_raw),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-              )
-            }
+            ShopLogoBadge(
+              logoUpdatedAt = shopLogoUpdatedAt,
+              size = 36.dp,
+              cornerRadius = 10.dp,
+              containerColor = MaterialTheme.colorScheme.secondary,
+              iconTint = MaterialTheme.colorScheme.onSecondary,
+              contentDescription = "$businessName logo",
+            )
             Column {
               Text(
                 text = businessName,
@@ -281,15 +381,17 @@ private fun AuthenticatedLedgerScaffold(
           }
         },
         actions = {
-          IconButton(
-            onClick = onLockApp,
-            modifier = Modifier.testTag("topbar_lock_button"),
-          ) {
-            Icon(
-              Icons.Filled.Lock,
-              contentDescription = "Lock app",
-              tint = MaterialTheme.colorScheme.onPrimary,
-            )
+          if (appLockEnabled) {
+            IconButton(
+              onClick = onLockApp,
+              modifier = Modifier.testTag("topbar_lock_button"),
+            ) {
+              Icon(
+                Icons.Filled.Lock,
+                contentDescription = "Lock app",
+                tint = MaterialTheme.colorScheme.onPrimary,
+              )
+            }
           }
         },
         colors =
@@ -399,16 +501,23 @@ private fun AuthenticatedLedgerScaffold(
           AppTab.BACKUP -> {
             BackupSettingsScreen(
               businessName = businessName,
+              shopLogoUpdatedAt = shopLogoUpdatedAt,
               userEmail = userEmail,
               itemsState = itemsState,
               transactionsState = transactionsState,
+              appLockEnabled = appLockEnabled,
               fingerprintEnabled = fingerprintEnabled,
-              fingerprintOnlyMode = fingerprintOnlyMode,
+              onShopLogoUpdated = { ts ->
+                scope.launch { passcodeStore.setShopLogoUpdatedAt(ts) }
+              },
+              onBusinessNameChange = { name ->
+                scope.launch { passcodeStore.updateBusinessName(name) }
+              },
+              onAppLockEnabledChange = { enabled ->
+                scope.launch { passcodeStore.setAppLockEnabled(enabled) }
+              },
               onFingerprintEnabledChange = { enabled ->
                 scope.launch { passcodeStore.setFingerprintEnabled(enabled) }
-              },
-              onFingerprintOnlyModeChange = { strict ->
-                scope.launch { passcodeStore.setFingerprintOnlyMode(strict) }
               },
               onChangePinClick = { showChangePinDialog = true },
               onLockAppNow = onLockApp,
